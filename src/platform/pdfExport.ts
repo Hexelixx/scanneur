@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { buildPdf } from '../core/pdfBuild';
-import { PDF_JPEG_QUALITY, type PageFormatId } from '../core/pdfLayout';
+import { PDF_JPEG_QUALITY, type PageFit, type PageFormatId } from '../core/pdfLayout';
 import { pageFileName, safeFileName } from '../core/projects';
 import type { Project } from '../core/types';
 import { pdfImage } from '../cv/client';
@@ -14,6 +14,7 @@ export async function generatePdf(
   format: PageFormatId,
   title: string,
   onProgress: (done: number, total: number) => void,
+  fit: PageFit,
 ): Promise<ArrayBuffer> {
   const { jsPDF } = await import('jspdf');
   const pages = project.pages.map((page) => ({
@@ -23,7 +24,7 @@ export async function generatePdf(
       return new Uint8Array(await pdfImage(blob, w, h, PDF_JPEG_QUALITY));
     },
   }));
-  return buildPdf(jsPDF, pages, format, title, onProgress);
+  return buildPdf(jsPDF, pages, format, title, onProgress, fit);
 }
 
 /** Écrit le PDF dans le cache puis ouvre la feuille de partage Android. */

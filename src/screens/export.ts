@@ -1,5 +1,5 @@
 import { nav, registerScreen, store, type Screen } from '../app';
-import { DEFAULT_FORMAT, PAGE_FORMATS, getFormat, type PageFormatId } from '../core/pdfLayout';
+import { DEFAULT_FORMAT, PAGE_FITS, PAGE_FORMATS, getFit, getFormat, type PageFit, type PageFormatId } from '../core/pdfLayout';
 import { generatePdf, savePdf, sharePdf } from '../platform/pdfExport';
 import { getSetting, setSetting } from '../platform/storage';
 import { alertBox, busy } from '../ui/dialogs';
@@ -15,11 +15,14 @@ registerScreen('export', async (params): Promise<Screen> => {
   }
 
   let format: PageFormatId = getFormat(await getSetting('pdfFormat') ?? DEFAULT_FORMAT).id;
+  let fit: PageFit = getFit(await getSetting('pdfFit'));
   let pdf: ArrayBuffer | null = null;
   let pdfKey = '';
 
   const nameInput = h('input', { class: 'text-input', type: 'text', value: project.name, maxlength: '100', 'aria-label': 'Nom du fichier' });
   const formats = h('div', { class: 'format-list', role: 'radiogroup', 'aria-label': 'Format de page' });
+  const fitLabel = h('label', { class: 'field-label' }, 'Si le scan n’a pas les proportions de la page');
+  const fits = h('div', { class: 'format-list', role: 'radiogroup', 'aria-label': 'Mise en page du scan' });
   const result = h('div', { class: 'export-result hidden' });
 
   const renderFormats = () => {
@@ -33,8 +36,24 @@ registerScreen('export', async (params): Promise<Screen> => {
             'aria-checked': String(f.id === format),
             onclick: async () => {
               format = f.id;
-              renderFormats();
-              await setSetting('pdfFormat', f.id);
+            
+  // Choix Ajuster / Étirer : inutile pour « Taille de l'image » (la page a déjà les proportions du scan).
+  const renderFits = () => {
+    const hidden = format === 'image';
+    fitLabel.classList.toggle('hidden', hidden);
+    fits.classList.toggle('hidden', hidden);
+    fits.replaceChildren(
+      ...PAGE_FITS.map((f) =>
+        h(
+          'button',
+          {
+            class: `format-item ${f.id === fit ? 'selected' : ''}`,
+            role: 'radio',
+            'aria-checked': String(f.id === fit),
+            onclick: async () => {
+              fit = f.id;
+              renderFits();
+              await setSetting('pdfFit', f.id);
             },
           },
           h('span', { class: 'radio' }),
@@ -45,20 +64,61 @@ registerScreen('export', async (params): Promise<Screen> => {
     );
   };
   renderFormats();
+  renderFits();
+              renderFits();
+              await setSetting('pdfFormat', f.id);
+            },
+          },
+          h('span', { class: 'radio' }),
+          h('span', { class: 'format-label' }, f.label),
+          h('span', { class: 'format-detail' }, f.detail),
+        ),
+      ),
+    );
+  };
+
+  // Choix Ajuster / Étirer : inutile pour « Taille de l'image » (la page a déjà les proportions du scan).
+  const renderFits = () => {
+    const hidden = format === 'image';
+    fitLabel.classList.toggle('hidden', hidden);
+    fits.classList.toggle('hidden', hidden);
+    fits.replaceChildren(
+      ...PAGE_FITS.map((f) =>
+        h(
+          'button',
+          {
+            class: `format-item ${f.id === fit ? 'selected' : ''}`,
+            role: 'radio',
+            'aria-checked': String(f.id === fit),
+            onclick: async () => {
+              fit = f.id;
+              renderFits();
+              await setSetting('pdfFit', f.id);
+            },
+          },
+          h('span', { class: 'radio' }),
+          h('span', { class: 'format-label' }, f.label),
+          h('span', { class: 'format-detail' }, f.detail),
+        ),
+      ),
+    );
+  };
+  renderFormats();
+  renderFits();
 
   const fileName = () => nameInput.value.trim() || project.name;
 
   /** Génère le PDF (ou réutilise celui déjà généré si rien n'a changé). */
   async function ensurePdf(): Promise<ArrayBuffer | null> {
     const p = store.get(id)!;
-    const key = `${format}|${p.updatedAt}|${fileName()}`;
+    const key = `${format}|${fit}|${p.updatedAt}|${fileName()}`;
     if (pdf && key === pdfKey) return pdf;
     const n = p.pages.length;
     const b = busy(`Page 1 sur ${n}…`, 0);
     try {
       pdf = await generatePdf(p, format, fileName(), (done, total) => {
         b.set(done < total ? `Page ${done + 1} sur ${total}…` : 'Finalisation…', done / total);
-      });
+      }, fit);
       pdfKey = key;
       const kb = pdf.byteLength / 1024;
       result.classList.remove('hidden');
@@ -116,6 +176,8 @@ registerScreen('export', async (params): Promise<Screen> => {
       h('div', { class: 'name-row' }, nameInput, h('span', { class: 'ext' }, '.pdf')),
       h('label', { class: 'field-label' }, 'Format de page'),
       formats,
+      fitLabel,
+      fits,
       h('p', { class: 'hint' }, 'Orientation automatique pour chaque page. Qualité optimisée pour un fichier léger, facile à envoyer par courriel.'),
       result,
       quick

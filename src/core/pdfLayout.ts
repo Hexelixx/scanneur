@@ -25,6 +25,24 @@ export const PAGE_FORMATS: readonly PageFormat[] = [
 
 export const DEFAULT_FORMAT: PageFormatId = 'letter';
 
+/**
+ * Comment le scan occupe la page quand ses proportions diffèrent de celles du format :
+ * - fit : le plus grand possible SANS déformation, le reste de la page en blanc ;
+ * - stretch : étiré pour remplir toute la page (bord à bord), quitte à déformer un peu.
+ */
+export type PageFit = 'fit' | 'stretch';
+
+export const PAGE_FITS: readonly { id: PageFit; label: string; detail: string }[] = [
+  { id: 'fit', label: 'Ajuster', detail: 'Proportions gardées, blanc autour' },
+  { id: 'stretch', label: 'Étirer', detail: 'Remplit toute la page, peut déformer' },
+];
+
+export const DEFAULT_FIT: PageFit = 'fit';
+
+export function getFit(id: string | null | undefined): PageFit {
+  return PAGE_FITS.find((f) => f.id === id)?.id ?? DEFAULT_FIT;
+}
+
 /** Résolution cible des images dans le PDF (compromis lisibilité / poids). */
 export const PDF_DPI = 200;
 /** Qualité JPEG des images dans le PDF. */
@@ -51,13 +69,16 @@ export interface PageLayout {
 }
 
 /**
- * Orientation automatique (paysage si l'image est plus large que haute), image centrée,
- * mise à l'échelle sans déformation dans la zone utile (page moins les marges).
+ * Orientation automatique (paysage si l'image est plus large que haute).
+ * - fit : image centrée, mise à l'échelle sans déformation dans la zone utile (page moins les marges) ;
+ * - stretch : image étirée sur toute la page, sans marge.
+ * Le format « Taille de l'image » ignore `fit` (la page a déjà les proportions du scan).
  */
 export function layoutPage(
   formatId: PageFormatId,
   imgWidth: number,
   imgHeight: number,
+  fit: PageFit = DEFAULT_FIT,
   margin = PDF_MARGIN,
   dpi = PDF_DPI,
 ): PageLayout {
@@ -85,6 +106,21 @@ export function layoutPage(
   const [pw, ph] = format.size;
   const pageWidth = landscape ? Math.max(pw, ph) : Math.min(pw, ph);
   const pageHeight = landscape ? Math.min(pw, ph) : Math.max(pw, ph);
+  if (fit === 'stretch') {
+    // Réencodage à ~PDF_DPI pour la taille de la page, sans jamais agrandir l'image d'origine.
+    return {
+      pageWidth,
+      pageHeight,
+      orientation: landscape ? 'landscape' : 'portrait',
+      x: 0,
+      y: 0,
+      width: pageWidth,
+      height: pageHeight,
+      pixelWidth: Math.max(1, Math.min(imgWidth, Math.round((pageWidth / 72) * dpi))),
+      pixelHeight: Math.max(1, Math.min(imgHeight, Math.round((pageHeight / 72) * dpi))),
+    };
+  }
+
   const availW = pageWidth - 2 * margin;
   const availH = pageHeight - 2 * margin;
   const scale = Math.min(availW / imgWidth, availH / imgHeight);

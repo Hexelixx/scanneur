@@ -68,4 +68,27 @@ describe('mise en page PDF', () => {
   it('refuse des dimensions invalides', () => {
     expect(() => layoutPage('a4', 0, 100)).toThrow();
   });
+
+  it('« Étirer » : le scan remplit toute la page, bord à bord, quelles que soient ses proportions', () => {
+    for (const id of ['letter', 'legal', 'a4', 'a5', 'a3', 'tabloid'] as PageFormatId[]) {
+      for (const [w, h] of [[1000, 2200], [2000, 2600], [2500, 1600]]) {
+        const L = layoutPage(id, w, h, 'stretch');
+        expect([L.x, L.y]).toEqual([0, 0]);
+        expect(L.width).toBeCloseTo(L.pageWidth, 6);
+        expect(L.height).toBeCloseTo(L.pageHeight, 6);
+        expect(L.orientation).toBe(w > h ? 'landscape' : 'portrait');
+        // Jamais d'agrandissement des pixels d'origine.
+        expect(L.pixelWidth).toBeLessThanOrEqual(w);
+        expect(L.pixelHeight).toBeLessThanOrEqual(h);
+      }
+    }
+  });
+
+  it('« Ajuster » (par défaut) garde les proportions et laisse du blanc ; « Taille de l\'image » ignore le choix', () => {
+    const fit = layoutPage('letter', 1000, 2200, 'fit');
+    expect(fit.width / fit.height).toBeCloseTo(1000 / 2200, 6);
+    expect(fit.x).toBeGreaterThan(PDF_MARGIN); // bandes blanches sur les côtés
+    expect(layoutPage('letter', 1000, 2200)).toEqual(fit);
+    expect(layoutPage('image', 1000, 2200, 'stretch')).toEqual(layoutPage('image', 1000, 2200, 'fit'));
+  });
 });

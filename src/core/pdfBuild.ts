@@ -1,6 +1,6 @@
 // Assemblage du PDF avec jsPDF. La source des images est injectée => testable dans Node.
 import type { jsPDF as JsPDF } from 'jspdf';
-import { layoutPage, type PageFormatId } from './pdfLayout';
+import { DEFAULT_FIT, layoutPage, type PageFit, type PageFormatId } from './pdfLayout';
 import type { Size } from './types';
 
 export interface PdfPageSource {
@@ -15,13 +15,14 @@ export async function buildPdf(
   format: PageFormatId,
   title: string,
   onProgress?: (done: number, total: number) => void,
+  fit: PageFit = DEFAULT_FIT,
 ): Promise<ArrayBuffer> {
   if (pages.length === 0) throw new Error('Le projet est vide');
   let doc: JsPDF | null = null;
   for (let i = 0; i < pages.length; i++) {
     onProgress?.(i, pages.length);
     const p = pages[i];
-    const L = layoutPage(format, p.size.w, p.size.h);
+    const L = layoutPage(format, p.size.w, p.size.h, fit);
     const bytes = await p.jpeg(L.pixelWidth, L.pixelHeight);
     const fmt: [number, number] = [L.pageWidth, L.pageHeight];
     if (!doc) {

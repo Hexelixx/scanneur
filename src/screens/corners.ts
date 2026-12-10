@@ -316,6 +316,7 @@ registerScreen('corners', async (): Promise<Screen> => {
 
   return {
     el,
+    dark: true,
     onBack: back,
     destroy() {
       alive = false;

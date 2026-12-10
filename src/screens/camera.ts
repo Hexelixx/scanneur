@@ -27,6 +27,7 @@ registerScreen('camera', (params): Screen => {
   let alive = true;
   let active = false; // caméra censée tourner (écran visible et app au premier plan)
   let busyCapture = false;
+  let pickerOpen = false; // sélecteur de galerie ouvert : ne pas relancer la caméra au retour
   let modes: FlashMode[] = [];
   let flash: FlashMode = 'auto';
 
@@ -175,7 +176,12 @@ registerScreen('camera', (params): Screen => {
           'aria-label': 'Choisir dans la galerie',
           onclick: async () => {
             await stop();
-            await openGallery(ctx, !ctx.retake && ctx.mode === 'add');
+            pickerOpen = true;
+            try {
+              await openGallery(ctx, !ctx.retake && ctx.mode === 'add');
+            } finally {
+              pickerOpen = false;
+            }
             // Si rien n'a été choisi, on reste sur la caméra : on la relance.
             if (alive && nav.top().name === 'camera') void start();
           },
@@ -194,6 +200,7 @@ registerScreen('camera', (params): Screen => {
   return {
     el,
     transparent: true,
+    dark: true,
     onBack() {
       void close();
       return true;
@@ -207,7 +214,7 @@ registerScreen('camera', (params): Screen => {
       void stop();
     },
     onResume() {
-      if (alive && !busyCapture) void start();
+      if (alive && !busyCapture && !pickerOpen) void start();
     },
   };
 });

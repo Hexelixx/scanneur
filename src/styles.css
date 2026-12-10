@@ -51,7 +51,7 @@ html, body {
 }
 input { -webkit-user-select: text; user-select: text; }
 /* Écran caméra : tout est transparent pour laisser voir l'aperçu natif placé derrière la WebView */
-body.transparent, body.transparent #app { background: transparent !important; }
+html.transparent, html.transparent body, html.transparent #app { background: transparent !important; }
 #app { height: 100%; overflow: hidden; }
 button { font: inherit; color: inherit; border: none; background: none; cursor: pointer; padding: 0; }
 button:disabled { opacity: 0.45; cursor: default; }

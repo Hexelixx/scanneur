@@ -137,6 +137,7 @@ registerScreen('filter', async (): Promise<Screen> => {
 
   return {
     el,
+    dark: true,
     onBack: back,
     destroy() {
       alive = false;

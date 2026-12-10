@@ -1,4 +1,5 @@
 // Navigation (pile d'écrans) et état global de l'app.
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { ProjectStore } from './core/projects';
 import { fileStorage, metaStorage } from './platform/storage';
 import { clear } from './ui/dom';
@@ -15,6 +16,8 @@ export interface Screen {
   onResume?(): void;
   /** Écran caméra : fond transparent pour laisser voir l'aperçu natif. */
   transparent?: boolean;
+  /** Écran à fond noir (caméra, coins, filtre) : icônes claires dans la barre d'état. */
+  dark?: boolean;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -63,7 +66,11 @@ async function render() {
     await screen.destroy?.();
     return;
   }
-  document.body.classList.toggle('transparent', !!screen.transparent);
+  // <html> ET <body> doivent être transparents, sinon l'aperçu natif placé derrière la WebView est masqué.
+  document.documentElement.classList.toggle('transparent', !!screen.transparent);
+  if (Capacitor.isNativePlatform()) {
+    void SystemBars.setStyle({ style: screen.dark ? SystemBarsStyle.Dark : SystemBarsStyle.Default }).catch(() => undefined);
+  }
   clear(root);
   root.append(screen.el);
   root.scrollTop = 0;

@@ -1,9 +1,18 @@
 name: Publier l'APK
 
 # À chaque tag v* (ex. v1.0.0) : tests, compilation web, cap sync, APK release SIGNÉ, GitHub Release.
+# Lancement manuel possible (onglet Actions) : compile un APK de test, SANS créer de Release.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Numéro de version de l'APK de test (sans le v)
+        default: 0.0.1
+
+env:
+  TAG: ${{ github.event_name == 'push' && github.ref_name || format('v{0}', inputs.version) }}
 
 permissions:
   contents: write
@@ -33,7 +42,7 @@ jobs:
 
       - name: Version d'après le tag
         id: version
-        run: node scripts/version-from-tag.mjs "${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+        run: node scripts/version-from-tag.mjs "$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Installer les dépendances
         run: npm ci
@@ -81,10 +90,18 @@ jobs:
           grep -q "versionCode='${{ steps.version.outputs.code }}'" badging.txt
           grep -q "name='com.hexelixx.scanneur'" badging.txt
           mkdir -p out
-          cp "$APK" "out/Scanneur-${GITHUB_REF_NAME}.apk"
+          cp "$APK" "out/Scanneur-${TAG}.apk"
           ls -la out
 
+      - name: APK de test (lancement manuel)
+        if: github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Scanneur-${{ env.TAG }}
+          path: out/*.apk
+
       - name: Notes de version
+        if: github.event_name == 'push'
         run: |
           NOTES="release-notes/${GITHUB_REF_NAME}.md"
           if [ -f "$NOTES" ]; then cp "$NOTES" notes.md; else
@@ -97,6 +114,7 @@ jobs:
           TXT
 
       - name: Publier la GitHub Release
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

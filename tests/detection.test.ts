@@ -46,10 +46,23 @@ describe('détection de la feuille (images générées)', () => {
         const out = applyFilter(cv, warped, f);
         saveJpeg(out, `${OUT}/${name}-${f}.jpg`);
         if (f === 'bw') {
-          // Fond bien blanc : la grande majorité des pixels doit être blanche.
+          // Fond bien blanc : la grande majorité des pixels doit être blanche…
           let white = 0;
-          for (let i = 0; i < out.data.length; i += 4) if (out.data[i] === 255) white++;
-          expect(white / (out.data.length / 4)).toBeGreaterThan(0.85);
+          let black = 0;
+          let gray = 0;
+          for (let i = 0; i < out.data.length; i += 4) {
+            const v = out.data[i];
+            if (v === 255) white++;
+            else if (v < 40) black++;
+            else if (v > 60 && v < 200) gray++;
+          }
+          const n = out.data.length / 4;
+          expect(white / n).toBeGreaterThan(0.85);
+          // …le texte bien noir…
+          expect(black / n).toBeGreaterThan(0.005);
+          // …et les contours des lettres gardent des pixels gris (anticrénelage). Un seuil dur tout
+          // noir / tout blanc rendait le petit texte en escalier, cassé ou collé (bogue de la v1.0.0).
+          expect(gray / n).toBeGreaterThan(0.002);
         }
         free(out);
       }

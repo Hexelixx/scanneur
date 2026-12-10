@@ -204,13 +204,14 @@ export function applyFilter(cv: CV, src: Mat, filter: FilterId): Mat {
       src.convertTo(out, -1, alpha, beta);
       return out;
     }
-    // filter === 'bw' : document « scanné » — fond bien blanc, texte net.
-    // 1) on estime le fond (ombres, dégradés) en « effaçant » le texte par une fermeture morphologique,
-    // 2) on divise l'image par ce fond => fond uniforme presque blanc,
-    // 3) seuil adaptatif gaussien pour un texte noir et net.
+    // filter === 'bw' : document « scanné » — fond bien blanc, texte noir, lettres lisses.
+    // 1) on estime le fond (ombres, dégradés) en « effaçant » le texte par une fermeture morphologique ;
+    // 2) on divise l'image par ce fond => papier uniformément à ~255, encre plus sombre ;
+    // 3) courbe de tons (et NON un seuil dur) : le papier part au blanc, l'encre au noir, mais les pixels
+    //    de transition restent gris. Un seuil dur (tout noir / tout blanc) supprimait cet anticrénelage :
+    //    sur du petit texte photographié, les lettres devenaient en escalier, cassées ou collées.
     const bg = new cv.Mat();
     const norm = new cv.Mat();
-    const bin = new cv.Mat();
     const minSide = Math.min(src.rows, src.cols);
     const k = oddClamp(minSide / 40, 9, 61);
     const kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(k, k));
@@ -218,16 +219,35 @@ export function applyFilter(cv: CV, src: Mat, filter: FilterId): Mat {
       cv.morphologyEx(gray, bg, cv.MORPH_CLOSE, kernel);
       cv.GaussianBlur(bg, bg, new cv.Size(0, 0), k / 3);
       cv.divide(gray, bg, norm, 255);
-      const block = oddClamp(minSide / 45, 15, 81);
-      cv.adaptiveThreshold(norm, bin, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY, block, 12);
-      cv.cvtColor(bin, out, cv.COLOR_GRAY2RGBA);
+      const lut = documentToneCurve(norm);
+      const d: Uint8Array = norm.data;
+      for (let i = 0; i < d.length; i++) d[i] = lut[d[i]];
+      cv.cvtColor(norm, out, cv.COLOR_GRAY2RGBA);
     } finally {
-      free(bg, norm, bin, kernel);
+      free(bg, norm, kernel);
     }
     return out;
   } finally {
     free(gray);
   }
+}
+
+/**
+ * Courbe de tons du filtre « Noir et blanc » sur l'image normalisée (papier ≈ 255).
+ * - au-dessus du point blanc (≈ 88 % du papier) : blanc pur => fond propre, grain du papier effacé ;
+ * - en dessous du point noir (niveau de l'encre, mesuré sur l'image) : noir pur => texte bien noir ;
+ * - entre les deux : transition douce (smoothstep) qui préserve le contour des lettres.
+ */
+export function documentToneCurve(norm: Mat): Uint8Array {
+  const { lo } = percentiles(norm, 0.005, 0.5);
+  const white = 225;
+  const black = Math.min(white - 60, Math.max(100, lo + 80));
+  const lut = new Uint8Array(256);
+  for (let v = 0; v < 256; v++) {
+    const t = Math.min(1, Math.max(0, (v - black) / (white - black)));
+    lut[v] = Math.round(255 * t * t * (3 - 2 * t));
+  }
+  return lut;
 }
 
 function percentiles(gray: Mat, pLo: number, pHi: number): { lo: number; hi: number } {

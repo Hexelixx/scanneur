@@ -162,7 +162,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* ---------- Caméra ---------- */
 .screen.camera { position: relative; background: transparent; color: #fff; }
-#camera-preview-web { position: absolute; inset: 0; z-index: 0; }
+#camera-preview-web { position: absolute; inset: 0; z-index: 0; overflow: hidden; }
+/* Fenêtre transparente sur l'aperçu natif ; l'ombre géante masque en noir tout le reste de l'écran. */
+.cam-frame { position: absolute; inset: 0; z-index: 1; pointer-events: none; box-shadow: 0 0 0 200vmax #000; }
 #camera-preview-web video { width: 100%; height: 100%; object-fit: cover; }
 .cam-viewport { position: absolute; inset: 0; z-index: 1; }
 .cam-top, .cam-bottom { position: absolute; left: 0; right: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; }

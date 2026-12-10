@@ -11,6 +11,7 @@ import {
   supportedFlashModes,
   type FlashMode,
 } from '../platform/camera';
+import { viewfinderRect } from '../core/viewfinder';
 import { ScanneurNative } from '../platform/native';
 import { alertBox, busy } from '../ui/dialogs';
 import { h, icon } from '../ui/dom';
@@ -81,7 +82,7 @@ registerScreen('camera', (params): Screen => {
       return;
     }
     try {
-      await startCamera();
+      await startCamera(placeViewfinder());
       if (!alive || !active) {
         await stopCamera();
         return;
@@ -133,6 +134,23 @@ registerScreen('camera', (params): Screen => {
     }
   });
 
+  // Viseur 3:4 : même cadrage que la photo (le capteur est en 4:3), tout autour est masqué en noir.
+  const frame = h('div', { class: 'cam-frame' });
+  const previewWeb = h('div', { id: 'camera-preview-web' });
+  function placeViewfinder() {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const topBar = el.querySelector('.cam-top');
+    const bottomBar = el.querySelector('.cam-bottom');
+    const top = el.isConnected && topBar ? topBar.getBoundingClientRect().bottom : 72;
+    const bottom = el.isConnected && bottomBar ? bottomBar.getBoundingClientRect().top : H - 150;
+    const r = viewfinderRect(W, H, top, bottom);
+    for (const node of [frame, previewWeb]) {
+      Object.assign(node.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px` });
+    }
+    return r;
+  }
+
   // Toucher l'écran = mise au point (gérée nativement par le plugin) ; on affiche un repère visuel.
   const viewport = h('div', {
     class: 'cam-viewport',
@@ -154,7 +172,8 @@ registerScreen('camera', (params): Screen => {
   const el = h(
     'div',
     { class: 'screen camera' },
-    h('div', { id: 'camera-preview-web' }),
+    previewWeb,
+    frame,
     viewport,
     focusRing,
     flashOverlay,

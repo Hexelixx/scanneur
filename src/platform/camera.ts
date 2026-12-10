@@ -5,6 +5,7 @@ import { CameraPreview, type CameraPreviewFlashMode } from '@capacitor-community
 import { Camera } from '@capacitor/camera';
 import { Filesystem } from '@capacitor/filesystem';
 import { getSetting, setSetting } from './storage';
+import type { ViewfinderRect } from '../core/viewfinder';
 
 export type FlashMode = 'auto' | 'on' | 'off' | 'torch';
 export const FLASH_ORDER: FlashMode[] = ['auto', 'on', 'off', 'torch'];
@@ -15,7 +16,12 @@ export const FLASH_LABEL: Record<FlashMode, string> = {
   torch: 'Lampe',
 };
 
-/** Résolution demandée (~12 Mpx) : largement assez pour une sortie de 2500 px, sans exploser la mémoire. */
+/**
+ * Résolution demandée (~12 Mpx, 4:3) : largement assez pour une sortie de 2500 px, sans exploser la mémoire.
+ * Attention : le plugin choisit la taille de photo D'ABORD selon les proportions de l'aperçu, ensuite
+ * seulement selon la taille demandée. Avec un aperçu plein écran (~20:9), il prenait une photo très allongée,
+ * recadrée dans le capteur (moins de pixels sur la feuille). D'où l'aperçu en 3:4 : voir ViewfinderRect.
+ */
 const CAPTURE_W = 4032;
 const CAPTURE_H = 3024;
 
@@ -34,7 +40,7 @@ export async function ensureCameraPermission(): Promise<CameraPermission> {
   return st === 'granted' || st === 'limited' ? 'granted' : st === 'denied' ? 'denied' : 'prompt';
 }
 
-export async function startCamera(): Promise<void> {
+export async function startCamera(rect?: ViewfinderRect): Promise<void> {
   if (running) return;
   if (starting) return starting;
   starting = (async () => {
@@ -46,6 +52,7 @@ export async function startCamera(): Promise<void> {
       enableZoom: false,
       disableAudio: true,
       parent: 'camera-preview-web',
+      ...(rect ?? {}),
     });
     running = true;
   })().finally(() => {

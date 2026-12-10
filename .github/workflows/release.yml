@@ -77,7 +77,7 @@ jobs:
         env:
           SCANNEUR_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           SCANNEUR_KEYSTORE_PASSWORD: ${{ secrets.SCANNEUR_KEYSTORE_PASSWORD }}
-          SCANNEUR_KEY_ALIAS: ${{ secrets.SCANNEUR_KEY_ALIAS }}
+          SCANNEUR_KEY_ALIAS: scanneur # l'alias n'est pas secret (le garder en secret masquerait « scanneur » dans tous les logs)
           SCANNEUR_KEY_PASSWORD: ${{ secrets.SCANNEUR_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
@@ -92,6 +92,7 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/aapt2" dump badging "$APK" | head -3 | tee badging.txt
+          "$BT/aapt2" dump permissions "$APK"
           grep -q "versionName='${{ steps.version.outputs.name }}'" badging.txt
           grep -q "versionCode='${{ steps.version.outputs.code }}'" badging.txt
           grep -q "name='com.hexelixx.scanneur'" badging.txt

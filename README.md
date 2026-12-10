@@ -68,8 +68,8 @@ la version 1.0.1 et ses notes. (La vérification automatique, elle, n'a lieu qu'
 ## Signature (important)
 
 L'APK est signé avec un keystore qui n'est **jamais** dans ce dépôt. Il est fourni au workflow via les
-secrets GitHub `SCANNEUR_KEYSTORE_BASE64`, `SCANNEUR_KEYSTORE_PASSWORD`, `SCANNEUR_KEY_ALIAS` et
-`SCANNEUR_KEY_PASSWORD`. **Sans ce keystore et son mot de passe, impossible d'installer une mise à jour
+secrets GitHub `SCANNEUR_KEYSTORE_BASE64`, `SCANNEUR_KEYSTORE_PASSWORD` et `SCANNEUR_KEY_PASSWORD`
+(l'alias de la clé, `scanneur`, est écrit dans le workflow). **Sans ce keystore et son mot de passe, impossible d'installer une mise à jour
 par-dessus l'app existante** : garde-en une copie en lieu sûr.
 
 ## Développement
@@ -100,9 +100,13 @@ npx cap sync android
 ### Choix techniques
 
 - **Capacitor 9** + Vite + TypeScript, sans framework d'interface.
-- **@capacitor-community/camera-preview 8** pour l'aperçu natif derrière la WebView transparente
-  (compatible Capacitor 9 : plugin Java pur, il utilise `bridge.saveCall`, l'API de remplacement
-  officielle). Capture demandée à ~12 Mpx (sans précision, le plugin se limite à 2 Mpx).
+- **@capacitor-community/camera-preview 8** (MIT) pour l'aperçu natif derrière la WebView transparente.
+  Son code Java est compatible Capacitor 9 (il utilise `bridge.saveCall`, l'API de remplacement officielle),
+  mais son `build.gradle` référence `proguard-android.txt`, refusé par l'Android Gradle Plugin 9 :
+  `scripts/patch-plugins.mjs` corrige cette ligne (lancé par `npm install` et `npm run build`).
+  L'alternative maintenue `@capgo/camera-preview` a été écartée : elle embarque Google Play Services
+  et ML Kit (téléchargement de modèles depuis Google), contraire au fonctionnement 100 % hors ligne.
+  Capture demandée à ~12 Mpx (sans précision, le plugin se limite à 2 Mpx).
 - **Galerie** : `Camera.pickImages` (et non `chooseFromGallery`) car c'est la méthode dont le résultat est
   rendu via `appRestoredResult` si Android tue l'app pendant la sélection.
 - **OpenCV.js 5** (Apache 2.0) embarqué dans l'APK (`public/opencv/`, copié depuis `@techstark/opencv-js`),

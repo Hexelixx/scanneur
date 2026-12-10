@@ -88,7 +88,12 @@ registerScreen('export', async (params): Promise<Screen> => {
     if (!data) return;
     try {
       const where = await savePdf(data, fileName());
-      await alertBox('PDF enregistré', `Ton fichier est dans :\n${where}\n\nTu le retrouveras dans l’app « Fichiers » du téléphone, dossier Documents › Scanneur.`);
+      await alertBox(
+        'PDF enregistré',
+        where.startsWith('Documents/')
+          ? `Ton fichier est dans :\n${where}\n\nTu le retrouveras dans l’app « Fichiers » du téléphone, dossier Documents › Scanneur.`
+          : `Ton fichier est dans :\n${where}`,
+      );
     } catch (e) {
       await alertBox('Enregistrement impossible', e instanceof Error ? e.message : String(e));
     }

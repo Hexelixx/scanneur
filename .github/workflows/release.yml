@@ -1,0 +1,108 @@
+name: Publier l'APK
+
+# À chaque tag v* (ex. v1.0.0) : tests, compilation web, cap sync, APK release SIGNÉ, GitHub Release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Version d'après le tag
+        id: version
+        run: node scripts/version-from-tag.mjs "${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Aligner package.json sur le tag
+        run: npm version "${{ steps.version.outputs.name }}" --no-git-tag-version --allow-same-version
+
+      - name: Tests
+        run: npm test
+
+      - name: Compiler la web app
+        run: npm run build
+
+      - name: cap sync android
+        run: npx cap sync android
+
+      - name: Préparer le keystore de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SCANNEUR_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Secret SCANNEUR_KEYSTORE_BASE64 manquant"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - name: Compiler l'APK release signé
+        working-directory: android
+        env:
+          SCANNEUR_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          SCANNEUR_KEYSTORE_PASSWORD: ${{ secrets.SCANNEUR_KEYSTORE_PASSWORD }}
+          SCANNEUR_KEY_ALIAS: ${{ secrets.SCANNEUR_KEY_ALIAS }}
+          SCANNEUR_KEY_PASSWORD: ${{ secrets.SCANNEUR_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace \
+            -PappVersionName="${{ steps.version.outputs.name }}" \
+            -PappVersionCode="${{ steps.version.outputs.code }}"
+
+      - name: Vérifier la signature et la version de l'APK
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -f "$APK" || { echo "::error::APK signé introuvable"; ls -R android/app/build/outputs/apk; exit 1; }
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/aapt2" dump badging "$APK" | head -3 | tee badging.txt
+          grep -q "versionName='${{ steps.version.outputs.name }}'" badging.txt
+          grep -q "versionCode='${{ steps.version.outputs.code }}'" badging.txt
+          grep -q "name='com.hexelixx.scanneur'" badging.txt
+          mkdir -p out
+          cp "$APK" "out/Scanneur-${GITHUB_REF_NAME}.apk"
+          ls -la out
+
+      - name: Notes de version
+        run: |
+          NOTES="release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$NOTES" ]; then cp "$NOTES" notes.md; else
+            printf "Scanneur %s\n\nVoir l'historique des modifications sur GitHub.\n" "${GITHUB_REF_NAME}" > notes.md
+          fi
+          cat >> notes.md <<'TXT'
+
+          ---
+          Installation : télécharge le fichier .apk ci-dessous sur ton téléphone Android et ouvre-le.
+          TXT
+
+      - name: Publier la GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" out/*.apk --clobber
+            gh release edit "${GITHUB_REF_NAME}" --notes-file notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" out/*.apk --title "Scanneur ${GITHUB_REF_NAME}" --notes-file notes.md --latest
+          fi

@@ -1,0 +1,74 @@
+apply plugin: 'com.android.application'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+android {
+    namespace = "com.hexelixx.scanneur"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.hexelixx.scanneur"
+        minSdkVersion rootProject.ext.minSdkVersion
+        // Version pilotée par le tag Git (v1.2.3) : passée par le workflow avec -PappVersionName / -PappVersionCode.
+        // versionCode doit augmenter à chaque version pour qu'Android accepte la mise à jour par-dessus.
+        versionCode((project.findProperty('appVersionCode') ?: '10000') as Integer)
+        versionName((project.findProperty('appVersionName') ?: '1.0.0') as String)
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Signature de release : le keystore et ses mots de passe viennent des secrets GitHub
+    // (variables d'environnement), ils ne sont JAMAIS dans le dépôt.
+    signingConfigs {
+        release {
+            def ks = System.getenv('SCANNEUR_KEYSTORE_PATH')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('SCANNEUR_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('SCANNEUR_KEY_ALIAS')
+                keyPassword System.getenv('SCANNEUR_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // R8 désactivé : les plugins Capacitor sont chargés par réflexion ; un plugin sans règles
+            // ProGuard (camera-preview) pourrait être supprimé. Le gain de taille serait négligeable
+            // à côté d'opencv.js (13 Mo).
+            minifyEnabled false
+            shrinkResources false
+            if (System.getenv('SCANNEUR_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
